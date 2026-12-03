@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Daniel Pan — How can I help?</title>
+  <style>
+    :root {
+      --cream: #faf6ea;
+      --ink: #1c1a16;
+      --muted: #5a564c;
+      --line: #ddd6c2;
+      --red: #e0574a;
+      --blue: #3b82f6;
+      --highlight-green: #e9f7bd;
+      --highlight-yellow: #f3f6c4;
+      --serif: Georgia, "Times New Roman", "Songti SC", serif;
+      --sans: Arial, "Helvetica Neue", "Microsoft YaHei", sans-serif;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { overflow-x: hidden; background: var(--cream); color: var(--ink); font-family: var(--serif); }
+
+    .page { width: 1440px; margin: 0 auto; }
+
+    /* ---------- Navigation ---------- */
+    .nav {
+      height: 70px;
+      padding: 30px 70px 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .nav-links { display: flex; gap: 90px; }
+    .nav-links a {
+      font-weight: bold;
+      font-size: 14px;
+      letter-spacing: 0.5px;
+      color: var(--ink);
+      text-decoration: none;
+      padding-bottom: 4px;
+      border-bottom: 2px solid transparent;
+    }
+    .nav-links a:hover,
+    .nav-links a.active { border-bottom-color: var(--red); }
+    .brand { text-decoration: none; color: var(--ink); font-weight: bold; font-size: 15px; }
+    .highlight-green { background: var(--highlight-green); padding: 10px 22px; }
+    .nav-divider { margin: 26px 70px 0; border-top: 1px solid var(--line); }
+
+    /* ---------- Headline ---------- */
+    .section-body { padding: 0 70px 40px; }
+    .tag {
+      display: inline-block;
+      font-family: var(--sans);
+      font-weight: bold;
+      font-size: 13px;
+      letter-spacing: 0.5px;
+      padding: 6px 12px;
+      background: var(--highlight-yellow);
+    }
+    .headline-wrap { position: relative; margin-top: 24px; }
+    h1 { position: relative; font-size: 64px; line-height: 1.15; letter-spacing: -1px; }
+    .subtitle { position: relative; margin-top: 10px; font-size: 20px; color: var(--muted); }
+
+    /* ---------- Help cards ---------- */
+    .help-grid {
+      display: grid;
+      grid-template-columns: 688px 688px;
+      gap: 36px;
+      margin-top: 44px;
+    }
+    .help-card {
+      background: #f8f5ec;
+      border: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+    }
+    .help-card.compact { grid-column: 1 / -1; }
+
+    .card-image {
+      display: block;
+      width: 100%;
+      height: 280px;
+      object-fit: cover;
+      object-position: center 62%;
+      border-bottom: 1px solid var(--line);
+    }
+    .help-card.compact .card-image { height: 240px; object-position: center; }
+
+    .kings-collage {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-bottom: 1px solid var(--line);
+    }
+    .kings-collage img {
+      display: block;
+      width: 100%;
+      height: 150px;
+      object-fit: cover;
+    }
+
+    .card-body { padding: 28px 32px 30px; }
+    .card-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--sans);
+      font-size: 11px;
+      letter-spacing: 1px;
+      color: var(--muted);
+    }
+    .square { width: 10px; height: 10px; display: inline-block; }
+    .square-red { background: var(--red); }
+    .square-blue { background: var(--blue); }
+    .square-green { background: #7fae4c; }
+
+    .help-card h2 { margin-top: 16px; font-size: 28px; line-height: 1.2; }
+    .help-card.compact h2 { font-size: 24px; }
+
+    .rows { margin-top: 20px; }
+    .row { margin-top: 16px; }
+    .row-label {
+      font-family: var(--sans);
+      font-weight: bold;
+      font-size: 11px;
+      letter-spacing: 1px;
+      color: var(--muted);
+    }
+    .row-value { margin-top: 6px; font-size: 15px; line-height: 1.55; color: #37332b; }
+
+    .compact .rows { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; }
+    .compact .row { margin-top: 0; }
+    .compact .row-value { font-size: 14px; }
+
+    .card-divider { margin-top: 22px; border-top: 1px solid var(--line); }
+    .card-footer {
+      margin-top: 14px;
+      font-family: var(--sans);
+      font-weight: bold;
+      font-size: 10px;
+      letter-spacing: 1px;
+      color: #6b6558;
+    }
+  </style>
+</head>
+<body>
+
+  <section class="page" id="help">
+    <header class="nav">
+      <nav class="nav-links">
+        <a href="index.html#about">ABOUT</a>
+        <a href="index.html#projects">PROJECTS</a>
+        <a href="help.html" class="active">HELP</a>
+        <a href="mailto:danielpan@moonshotacademy.cn">CONTACT</a>
+      </nav>
+      <a class="brand" href="index.html"><span class="highlight-green">DANIEL PAN</span></a>
+    </header>
+    <div class="nav-divider"></div>
+
+    <div class="section-body">
+      <span class="tag">HOW CAN I HELP?</span>
+      <div class="headline-wrap">
+        <h1>What I can do for you.</h1>
+        <p class="subtitle">Beyond who I am — three ways you can come to me to learn, practise, or get support.</p>
+      </div>
+
+      <div class="help-grid">
+
+        <!-- 01 · Frisbee practice -->
+        <article class="help-card">
+          <img class="card-image" src="images/help-frisbee-action.jpg" alt="Frisbee match: catching the disc on the field">
+          <div class="card-body">
+            <p class="card-label"><span class="square square-red"></span>01 · PRACTISE TOGETHER</p>
+            <h2>Frisbee practice partner<br>飞盘陪练</h2>
+            <div class="rows">
+              <div class="row">
+                <p class="row-label">WHO / 帮谁</p>
+                <p class="row-value">Anyone new to ultimate frisbee, or teammates who want a little extra training outside the squad.</p>
+              </div>
+              <div class="row">
+                <p class="row-label">WHAT / 具体做什么</p>
+                <p class="row-value">Warm-up, catching and throwing basics, rule walk-through, cutting and stack drills, pre-match practice.</p>
+              </div>
+              <div class="row">
+                <p class="row-label">MY EXPERIENCE / 相关经历</p>
+                <p class="row-value">Boys' team captain: I planned the training sessions and played matches with the squad all season; China U20 ultimate roster.</p>
+              </div>
+              <div class="row">
+                <p class="row-label">TIME / 能投入多少时间</p>
+                <p class="row-value">About one hour after weekly training, or during team sessions.</p>
+              </div>
+              <div class="row">
+                <p class="row-label">HOW TO START / 别人怎样开始</p>
+                <p class="row-value">Find me on the field, or leave a message in the frisbee group chat.</p>
+              </div>
+            </div>
+            <div class="card-divider"></div>
+            <p class="card-footer">ULTIMATE FRISBEE · CAPTAIN · U20</p>
+          </div>
+        </article>
+
+        <!-- 02 · Business competition prep -->
+        <article class="help-card">
+          <img class="card-image" src="images/help-bpa-flags.jpg" alt="BPA opening ceremony with school flags">
+          <div class="card-body">
+            <p class="card-label"><span class="square square-blue"></span>02 · SHARE EXPERIENCE</p>
+            <h2>Business competition prep<br>商科比赛备赛分享</h2>
+            <div class="rows">
+              <div class="row">
+                <p class="row-label">WHO / 帮谁</p>
+                <p class="row-value">Classmates thinking about joining a business or startup competition.</p>
+              </div>
+              <div class="row">
+                <p class="row-label">WHAT / 具体做什么</p>
+                <p class="row-value">Topic ideas, team roles, pitch and presentation prep, and a walk-through of how our BPA run actually worked.</p>
+              </div>
+              <div class="row">
+                <p class="row-label">MY EXPERIENCE / 相关经历</p>
+                <p class="row-value">BPA National Gold Award with the school business club.</p>
+              </div>
+              <div class="row">
+                <p class="row-label">TIME / 能投入多少时间</p>
+                <p class="row-value">About 30 minutes after class or over lunch, one session at a time.</p>
+              </div>
+              <div class="row">
+                <p class="row-label">HOW TO START / 别人怎样开始</p>
+                <p class="row-value">Book a short chat; you can first look at my Projects page.</p>
+              </div>
+            </div>
+            <div class="card-divider"></div>
+            <p class="card-footer">BPA · NATIONAL GOLD · PITCH &amp; TEAMWORK</p>
+          </div>
+        </article>
+
+        <!-- 03 · Honor of Kings coaching (compact) -->
+        <article class="help-card compact">
+          <div class="kings-collage">
+            <img src="images/help-kings-titles.jpg" alt="Honor of Kings hero titles: Mai Shiranui, Xiao Qiao, Sima Yi">
+            <img src="images/help-kings-titles-2.jpg" alt="Honor of Kings hero titles: Zhang Fei, Doria, Sang Qi">
+            <img src="images/help-kings-titles-3.jpg" alt="Honor of Kings hero titles: Marco Polo, Sun Shangxiang, Gongsun Li">
+            <img src="images/help-kings-season.jpg" alt="Honor of Kings ranked season history S29 to S33">
+          </div>
+          <div class="card-body">
+            <p class="card-label"><span class="square square-green"></span>03 · PLAY TOGETHER</p>
+            <h2>Honor of Kings coaching — ranked games and hero practice 王者荣耀陪练 / 上分</h2>
+            <div class="rows">
+              <div class="row">
+                <p class="row-label">WHO / 帮谁</p>
+                <p class="row-value">Anyone who wants to queue ranked, practise a hero, or just find a teammate to play with.</p>
+              </div>
+              <div class="row">
+                <p class="row-label">WHAT / 具体做什么</p>
+                <p class="row-value">Ranked duo queue, hero practice, lane-role coordination and basic climb-up tips.</p>
+              </div>
+              <div class="row">
+                <p class="row-label">MY EXPERIENCE / 相关经历</p>
+                <p class="row-value">Regular Honor of Kings player with a wide hero pool; I play ranked in my free time.</p>
+              </div>
+              <div class="row">
+                <p class="row-label">TIME &amp; START / 时间与开始方式</p>
+                <p class="row-value">After class or on weekends, one game at a time with voice chat — just message me in the group.</p>
+              </div>
+            </div>
+          </div>
+        </article>
+
+      </div>
+    </div>
+  </section>
+
+  <script>
+    // Keep the original Figma proportions (1440px design width) at any
+    // window size by zooming every page by window.innerWidth / 1440.
+    function fitPages() {
+      var z = document.documentElement.clientWidth / 1440;
+      document.querySelectorAll('.page').forEach(function (p) {
+        p.style.zoom = z;
+      });
+    }
+    window.addEventListener('resize', fitPages);
+    fitPages();
+  </script>
+
+</body>
+</html>
