@@ -37,18 +37,6 @@
     '}',
     '.hero { position: relative; overflow: hidden; }',
     '.hero-artwork { transition: transform .35s cubic-bezier(.2,.8,.2,1); will-change: transform; }',
-    '.hero-disc {',
-    '  position: absolute; border-radius: 50%; pointer-events: none;',
-    '  background: #faf6ea; border: 3px solid #1c1a16; opacity: .85;',
-    '}',
-    '.hero-disc::after {',
-    '  content: ""; position: absolute; inset: 6px; border-radius: 50%;',
-    '  border: 1.5px dashed #e0574a;',
-    '}',
-    '@keyframes dp-float {',
-    '  0%,100% { transform: translateY(0) rotate(-6deg); }',
-    '  50% { transform: translateY(-18px) rotate(10deg); }',
-    '}',
     '.thrown-disc {',
     '  position: fixed; z-index: 9997; pointer-events: none; border-radius: 50%;',
     '  background: #faf6ea; border: 3px solid #1c1a16;',
@@ -150,21 +138,6 @@
   var hero = document.querySelector('.hero');
   if (hero) {
     var art = hero.querySelector('.hero-artwork');
-
-    var slots = [
-      { left: '5%', top: '9%', size: 46, dur: 7, delay: 0 },
-      { left: '46%', top: '6%', size: 34, dur: 9, delay: 1.4 },
-      { left: '26%', top: '86%', size: 30, dur: 8, delay: 0.8 }
-    ];
-    slots.forEach(function (s) {
-      var el = document.createElement('div');
-      el.className = 'hero-disc';
-      el.style.left = s.left;
-      el.style.top = s.top;
-      el.style.width = el.style.height = s.size + 'px';
-      el.style.animation = 'dp-float ' + s.dur + 's ease-in-out ' + s.delay + 's infinite';
-      hero.appendChild(el);
-    });
 
     if (finePointer.matches && art) {
       hero.addEventListener('pointermove', function (e) {
