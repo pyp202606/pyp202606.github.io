@@ -34,6 +34,28 @@
     '  position: fixed; z-index: 9998; pointer-events: none;',
     '  width: 14px; height: 14px; border-radius: 50%;',
     '  background: #faf6ea; border: 2px solid #e0574a;',
+    '}',
+    '.hero { position: relative; overflow: hidden; }',
+    '.hero-artwork { transition: transform .35s cubic-bezier(.2,.8,.2,1); will-change: transform; }',
+    '.hero-disc {',
+    '  position: absolute; border-radius: 50%; pointer-events: none;',
+    '  background: #faf6ea; border: 3px solid #1c1a16; opacity: .85;',
+    '}',
+    '.hero-disc::after {',
+    '  content: ""; position: absolute; inset: 6px; border-radius: 50%;',
+    '  border: 1.5px dashed #e0574a;',
+    '}',
+    '@keyframes dp-float {',
+    '  0%,100% { transform: translateY(0) rotate(-6deg); }',
+    '  50% { transform: translateY(-18px) rotate(10deg); }',
+    '}',
+    '.thrown-disc {',
+    '  position: fixed; z-index: 9997; pointer-events: none; border-radius: 50%;',
+    '  background: #faf6ea; border: 3px solid #1c1a16;',
+    '}',
+    '.thrown-disc::after {',
+    '  content: ""; position: absolute; inset: 4px; border-radius: 50%;',
+    '  border: 1.5px dashed #e0574a;',
     '}'
   ].join('\n');
   document.head.appendChild(style);
@@ -120,6 +142,73 @@
   document.addEventListener('click', function (e) {
     var targetEl = e.target && typeof e.target.closest === 'function' ? e.target : null;
     if (targetEl && targetEl.closest('a, button, input, textarea')) return;
+    if (targetEl && targetEl.closest('.hero')) return;
     spawnDisc(e.clientX, e.clientY);
   });
+
+  /* ---------- hero: drifting frisbees, parallax, click-to-throw ---------- */
+  var hero = document.querySelector('.hero');
+  if (hero) {
+    var art = hero.querySelector('.hero-artwork');
+
+    var slots = [
+      { left: '5%', top: '9%', size: 46, dur: 7, delay: 0 },
+      { left: '46%', top: '6%', size: 34, dur: 9, delay: 1.4 },
+      { left: '26%', top: '86%', size: 30, dur: 8, delay: 0.8 }
+    ];
+    slots.forEach(function (s) {
+      var el = document.createElement('div');
+      el.className = 'hero-disc';
+      el.style.left = s.left;
+      el.style.top = s.top;
+      el.style.width = el.style.height = s.size + 'px';
+      el.style.animation = 'dp-float ' + s.dur + 's ease-in-out ' + s.delay + 's infinite';
+      hero.appendChild(el);
+    });
+
+    if (finePointer.matches && art) {
+      hero.addEventListener('pointermove', function (e) {
+        var r = hero.getBoundingClientRect();
+        var px = (e.clientX - r.left) / r.width - 0.5;
+        var py = (e.clientY - r.top) / r.height - 0.5;
+        art.style.transform = 'translate(' + (px * 14) + 'px,' + (py * 10) + 'px) rotate(' + (px * 1.5) + 'deg)';
+      });
+      hero.addEventListener('pointerleave', function () {
+        art.style.transform = '';
+      });
+    }
+
+    function throwDisc(x0, y0, x1, y1) {
+      var d = document.createElement('div');
+      d.className = 'thrown-disc';
+      var s = 26;
+      d.style.width = d.style.height = s + 'px';
+      document.body.appendChild(d);
+      var t0 = performance.now();
+      var dur = 620;
+      function frame(now) {
+        var t = Math.min((now - t0) / dur, 1);
+        var x = x0 + (x1 - x0) * t;
+        var y = y0 + (y1 - y0) * t - Math.sin(t * Math.PI) * 70;
+        d.style.left = (x - s / 2) + 'px';
+        d.style.top = (y - s / 2) + 'px';
+        d.style.transform = 'rotate(' + (t * 360) + 'deg)';
+        d.style.opacity = String(1 - t * 0.25);
+        if (t < 1) {
+          requestAnimationFrame(frame);
+        } else {
+          d.remove();
+        }
+      }
+      requestAnimationFrame(frame);
+    }
+
+    hero.addEventListener('click', function (e) {
+      if (e.target.closest && e.target.closest('a')) return;
+      var r = hero.getBoundingClientRect();
+      var startX = r.left + r.width * 0.84;
+      var startY = r.top + r.height * 0.30;
+      throwDisc(startX, startY, e.clientX, e.clientY);
+    });
+  }
 })();
