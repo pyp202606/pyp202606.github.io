@@ -195,6 +195,7 @@ h1 {
 .square { width: 10px; height: 10px; display: inline-block; }
 .square-red { background: var(--red); }
 .square-blue { background: var(--blue); }
+.square-green { background: #7fae4c; }
 
 .card h2 {
   margin-top: 16px;
@@ -232,3 +233,62 @@ h1 {
 }
 .placeholder-title { font-size: 22px; color: #8a8474; letter-spacing: 1px; }
 .placeholder-sub { font-family: var(--sans); font-size: 10px; letter-spacing: 1px; color: #a39c88; }
+
+/* ---------- How can I help? (section folded into the home page) ---------- */
+.help .section-body { padding-top: 30px; }
+.help .tag { background: var(--highlight-yellow); }
+
+.help-grid {
+  display: grid;
+  grid-template-columns: 688px 688px;
+  gap: 36px;
+  margin-top: 44px;
+}
+
+.help-card {
+  background: #f8f5ec;
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+}
+.help-card.compact { grid-column: 1 / -1; }
+
+/* override the project-card image sizing inside help cards */
+.help-card .card-image {
+  width: 100%;
+  height: 280px;
+  object-position: center 62%;
+  border-bottom: 1px solid var(--line);
+}
+.help-card.compact .card-image { height: 240px; object-position: center; }
+
+.kings-collage {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid var(--line);
+}
+.kings-collage img {
+  display: block;
+  width: 100%;
+  height: 150px;
+  object-fit: cover;
+}
+
+.help-card .card-body { padding: 28px 32px 30px; flex: 1; }
+.help-card h2 { margin-top: 16px; font-size: 28px; line-height: 1.2; }
+.help-card.compact h2 { font-size: 24px; }
+
+.rows { margin-top: 20px; }
+.row { margin-top: 16px; }
+.row-label {
+  font-family: var(--sans);
+  font-weight: bold;
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: var(--muted);
+}
+.row-value { margin-top: 6px; font-size: 15px; line-height: 1.55; color: #37332b; }
+
+.compact .rows { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; }
+.compact .row { margin-top: 0; }
+.compact .row-value { font-size: 14px; }
