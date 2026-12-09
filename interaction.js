@@ -131,6 +131,7 @@
     var targetEl = e.target && typeof e.target.closest === 'function' ? e.target : null;
     if (targetEl && targetEl.closest('a, button, input, textarea')) return;
     if (targetEl && targetEl.closest('.hero')) return;
+    if (targetEl && targetEl.closest('.game-wrap')) return;
     spawnDisc(e.clientX, e.clientY);
   });
 
