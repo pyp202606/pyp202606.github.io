@@ -1,7 +1,6 @@
-/* Daniel Pan — frisbee mini game (v3)
-   SOLO: 30 seconds against the clock.
-   DUEL: two players, one hoop — same position, same wind, same defender.
-   Press & hold to charge, release to throw. Vanilla canvas, no dependencies. */
+/* Daniel Pan — Frisbee Rally (v4)
+   Pong-style frisbee duel on one keyboard: P1 W/S, P2 arrows. First to 7.
+   Solo mode plays the CPU (mouse or W/S). Vanilla canvas, no dependencies. */
 (function () {
   'use strict';
 
@@ -16,55 +15,54 @@
   canvas.width = W * dpr;
   canvas.height = H * dpr;
   ctx.scale(dpr, dpr);
+  canvas.style.touchAction = 'none';
 
   var INK = '#1c1a16';
   var CREAM = '#faf6ea';
   var RED = '#e0574a';
   var BLUE = '#3b82f6';
   var GREEN = '#7fae4c';
-  var GOLD = '#d9a536';
   var MUTED = '#5a564c';
   var HIGHLIGHT = '#f3f6c4';
 
-  var ROUND_MS = 30000;
-  var CHARGE_MS = 620;
-  var ROUNDS = 6;
+  var WIN_SCORE = 7;
+  var PADDLE_H = 112;
+  var PADDLE_W = 16;
+  var PADDLE_X = 74;
+  var DISC_R = 17;
+  var BASE_SPEED = 0.40;      // px per ms
+  var MAX_SPEED = 0.95;
+  var KEY_SPEED = 0.62;       // px per ms
+  var AI_SPEED = 0.30;
+  var AI_ERROR = 78;
 
-  var state = 'idle';        // idle | playing | over
-  var mode = 'solo';         // solo | duo
-  var turn = 0;              // 0 = player one, 1 = player two
-  var round = 1;
-  var thrown = 0;
-
-  function newPlayer() { return { score: 0, hits: 0, misses: 0, streak: 0, best: 0, mult: 1 }; }
-  var pl = [newPlayer(), newPlayer()];
-
-  var timeLeft = ROUND_MS;
-  var best = Number(window.localStorage.getItem('dp-frisbee-best') || 0);
-
-  var hoop = { x: 980, y: 250, r: 46, dir: 1, speed: 0.075, gold: false };
-  var blk = { x: 632, y: 345, halfH: 55, dir: 1, speed: 0.09 };
+  var state = 'idle';        // idle | countdown | playing | over
+  var mode = 'duo';          // solo | duo
+  var score = [0, 0];
+  var paddles = [
+    { x: PADDLE_X, y: H / 2, tint: RED, label: 'P1' },
+    { x: W - PADDLE_X, y: H / 2, tint: BLUE, label: 'P2' }
+  ];
   var disc = null;
-  var effects = [];
+  var trail = [];
   var particles = [];
-  var charging = null;
+  var flash = 0;
+  var flashTint = RED;
   var shake = 0;
-  var wind = 0;
-  var windOn = false;
-  var snap = null;
-  var last = 0;
-  var ticked = false;
+  var countdown = 0;
+  var serveTimer = 0;
+  var serveDir = 1;
+  var banner = null;
+  var mouseY = null;
   var hoverBtn = -1;
-
-  function cur() { return pl[turn]; }
-
-  function accent() { return mode === 'duo' && turn === 1 ? BLUE : RED; }
+  var keys = {};
+  var last = 0;
 
   /* ---------- pencil background strokes ---------- */
   var strokes = [];
   (function buildStrokes() {
-    var palette = ['rgba(224,138,60,.22)', 'rgba(91,155,213,.20)', 'rgba(28,26,22,.08)'];
-    for (var i = 0; i < 60; i++) {
+    var palette = ['rgba(224,138,60,.20)', 'rgba(91,155,213,.18)', 'rgba(28,26,22,.07)'];
+    for (var i = 0; i < 55; i++) {
       var x = Math.random() * W;
       var y = Math.random() * H;
       var a = (-0.5 + Math.random()) * 1.1;
@@ -108,194 +106,184 @@
     o.stop(t + dur + 0.03);
   }
 
-  function sfxThrow() { tone(430, 0.16, 'triangle', 0.05, 170); }
-  function sfxHit(s) {
-    var base = 620 + Math.min(s, 8) * 45;
-    tone(base, 0.11, 'sine', 0.07, base * 1.35);
-    tone(base * 1.5, 0.16, 'sine', 0.05, base * 1.9, 0.07);
-  }
-  function sfxBlock() { tone(160, 0.18, 'square', 0.055, 85); }
-  function sfxMiss() { tone(220, 0.14, 'sine', 0.045, 130); }
-  function sfxTick() { tone(880, 0.05, 'sine', 0.03, 880); }
-  function sfxTurn() { tone(520, 0.09, 'sine', 0.04, 660); }
+  function sfxHit() { tone(540, 0.07, 'square', 0.05, 320); }
+  function sfxWall() { tone(300, 0.05, 'sine', 0.035, 240); }
+  function sfxScore(up) { tone(up ? 420 : 520, 0.22, 'triangle', 0.07, up ? 760 : 180); }
+  function sfxTick() { tone(700, 0.05, 'sine', 0.04, 700); }
+  function sfxGo() { tone(520, 0.16, 'sine', 0.06, 1040); }
+  function sfxWin() { tone(520, 0.12, 'sine', 0.06, 660); tone(660, 0.18, 'sine', 0.06, 990, 0.12); }
 
-  /* ---------- geometry ---------- */
-  function throwerPos() { return { x: 120, y: H - 88 }; }
-
-  function resetAll(m) {
+  /* ---------- match flow ---------- */
+  function startMatch(m) {
     mode = m;
-    pl = [newPlayer(), newPlayer()];
-    turn = 0;
-    round = 1;
-    thrown = 0;
-    timeLeft = ROUND_MS;
-    disc = null; effects = []; particles = []; charging = null; shake = 0;
-    wind = 0; windOn = false;
-    snap = null;
-    ticked = false;
-    hoop = { x: 980, y: 250, r: 46, dir: 1, speed: 0.075, gold: false };
-    blk = { x: 632, y: 345, halfH: 55, dir: 1, speed: 0.09 };
-    if (mode === 'duo') beginTurn(true);
-  }
-
-  function startMode(m) {
-    resetAll(m);
-    state = 'playing';
+    score = [0, 0];
+    paddles[0].y = H / 2;
+    paddles[1].y = H / 2;
+    disc = null;
+    trail = [];
+    particles = [];
+    flash = 0;
+    shake = 0;
+    banner = null;
+    mouseY = null;
+    serveDir = Math.random() < 0.5 ? 1 : -1;
+    countdown = 3000;
+    state = 'countdown';
     last = 0;
-    if (mode === 'duo') sfxTurn();
   }
 
-  /* Build (or restore) the goal so both players face exactly the same throw. */
-  function beginTurn(first) {
-    hoop.speed = 0.082;
-    if (!first) return;
-    if (turn === 0) {
-      var gold = Math.random() < 0.3;
-      snap = {
-        x: 860 + Math.random() * 230,
-        y: 160 + Math.random() * 190,
-        gold: gold,
-        r: gold ? 33 : 46,
-        dir: Math.random() < 0.5 ? 1 : -1,
-        blkY: 305 + Math.random() * 80,
-        wind: round >= 2 ? (Math.random() < 0.5 ? -1 : 1) * (0.25 + Math.random() * 0.75) : 0
-      };
-    }
-    hoop.x = snap.x;
-    hoop.y = snap.y;
-    hoop.gold = snap.gold;
-    hoop.r = snap.r;
-    hoop.dir = snap.dir;
-    blk.y = snap.blkY;
-    blk.dir = 1;
-    wind = snap.wind;
-    windOn = round >= 2;
+  function serve() {
+    var speed = BASE_SPEED + (score[0] + score[1]) * 0.008;
+    var ang = (0.22 + Math.random() * 0.3) * (Math.random() < 0.5 ? 1 : -1);
+    disc = {
+      x: W / 2,
+      y: H / 2 + (Math.random() - 0.5) * 120,
+      vx: serveDir * Math.cos(ang) * speed,
+      vy: Math.sin(ang) * speed,
+      spin: 0
+    };
+    trail = [];
   }
 
-  function respawnHoop() {
-    hoop.y = 150 + Math.random() * 205;
-    hoop.gold = Math.random() < 0.28;
-    hoop.r = hoop.gold ? 33 : 46;
-    hoop.dir = Math.random() < 0.5 ? 1 : -1;
-  }
+  function pointTo(who) {
+    score[who] += 1;
+    flash = 1;
+    flashTint = who === 0 ? RED : BLUE;
+    shake = 10;
+    burst(who === 0 ? 30 : W - 30, H / 2, who === 0 ? RED : BLUE);
+    disc = null;
+    trail = [];
 
-  function nextTurn() {
-    thrown += 1;
-    if (mode === 'solo') {
-      respawnHoop();
+    if (score[who] >= WIN_SCORE) {
+      state = 'over';
+      sfxWin();
       return;
     }
-    if (thrown >= ROUNDS * 2) { endRound(); return; }
-    turn = 1 - turn;
-    if (turn === 0) round += 1;
-    beginTurn(true);
-    effects.push({
-      type: 'text', x: W / 2, y: 250,
-      text: 'PLAYER ' + (turn + 1) + ' / 玩家 ' + (turn + 1),
-      t0: performance.now(), color: turn === 0 ? RED : BLUE, big: true
-    });
-    sfxTurn();
-  }
 
-  function endRound() {
-    state = 'over';
-    disc = null;
-    charging = null;
-    if (mode === 'solo' && pl[0].score > best) {
-      best = pl[0].score;
-      window.localStorage.setItem('dp-frisbee-best', String(best));
-    }
-  }
-
-  function launch(px, py, power) {
-    if (mode === 'solo') {
-      if (thrown + 1 >= 3) {
-        windOn = true;
-        var mag = 0.25 + Math.random() * 0.75;
-        wind = mag * (Math.random() < 0.5 ? -1 : 1);
-      } else {
-        wind = 0;
-        windOn = false;
-      }
-    }
-
-    var from = throwerPos();
-    var to = { x: px + wind * 46, y: py };
-    var lift = 70 + power * 200;
-
-    disc = {
+    serveDir = who === 0 ? 1 : -1;   // serve towards the player who conceded
+    banner = {
+      text: (mode === 'solo' ? (who === 0 ? 'YOU' : 'CPU') : 'PLAYER ' + (who + 1)) + ' SCORES / 得分',
       t0: performance.now(),
-      from: from,
-      to: to,
-      ctrl: {
-        x: (from.x + to.x) / 2 + wind * 45,
-        y: (from.y + to.y) / 2 - lift
-      },
-      flight: 560 + power * 300,
-      blocked: false,
-      prev: { x: from.x, y: from.y },
-      trail: []
+      tint: who === 0 ? RED : BLUE
     };
-    sfxThrow();
+    sfxScore(who === 0);
+    serveTimer = 900;
   }
 
-  function onHit() {
-    var p = cur();
-    var points = (hoop.gold ? 3 : 1) * p.mult;
-    p.score += points;
-    p.hits += 1;
-    p.streak += 1;
-    if (p.streak > p.best) p.best = p.streak;
-    p.mult = Math.min(4, 1 + Math.floor(p.streak / 3));
-
-    var tint = hoop.gold ? GOLD : (mode === 'duo' && turn === 1 ? BLUE : GREEN);
-    effects.push({ type: 'ring', x: hoop.x, y: hoop.y, r: hoop.r, t0: performance.now(), color: tint });
-    effects.push({
-      type: 'text', x: hoop.x, y: hoop.y - 26,
-      text: '+' + points + (p.mult > 1 ? ' ×' + p.mult : ''),
-      t0: performance.now(), color: tint
-    });
-
-    for (var i = 0; i < 16; i++) {
+  function burst(x, y, tint) {
+    for (var i = 0; i < 18; i++) {
       var a = Math.random() * Math.PI * 2;
-      var sp = 1.4 + Math.random() * 3.4;
+      var sp = 1.2 + Math.random() * 3.2;
       particles.push({
-        x: hoop.x, y: hoop.y,
-        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1,
-        t0: performance.now(), life: 520 + Math.random() * 260,
+        x: x, y: y,
+        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+        t0: performance.now(), life: 480 + Math.random() * 240,
         c: Math.random() < 0.5 ? tint : INK,
         r: 1.6 + Math.random() * 2.2
       });
     }
-
-    if (p.streak >= 3 && p.streak % 3 === 0) {
-      effects.push({
-        type: 'text', x: hoop.x, y: hoop.y - 62,
-        text: p.streak + ' IN A ROW', t0: performance.now(), color: RED
-      });
-    }
-
-    sfxHit(p.streak);
-    if (mode === 'solo') hoop.speed = Math.min(hoop.speed + 0.012, 0.2);
-    disc = null;
-    nextTurn();
   }
 
-  function onMiss(x, y, blocked) {
-    var p = cur();
-    p.misses += 1;
-    p.streak = 0;
-    p.mult = 1;
-    effects.push({ type: 'cross', x: x, y: y, t0: performance.now() });
-    if (blocked) {
-      effects.push({ type: 'text', x: x, y: y - 26, text: 'BLOCKED / 被拦下', t0: performance.now(), color: RED });
-      shake = 14;
-      sfxBlock();
-    } else {
-      sfxMiss();
+  /* ---------- physics ---------- */
+  function paddleMove(i, dt) {
+    var p = paddles[i];
+
+    if (mode === 'solo' && i === 1) { aiMove(dt); return; }
+
+    var dir = 0;
+    if (i === 0) { if (keys.w || keys.s) dir = (keys.w ? -1 : 0) + (keys.s ? 1 : 0); }
+    else { if (keys.up || keys.down) dir = (keys.up ? -1 : 0) + (keys.down ? 1 : 0); }
+
+    if (dir !== 0) {
+      p.y += dir * KEY_SPEED * dt;
+    } else if (mode === 'solo' && i === 0 && mouseY !== null) {
+      var diff = mouseY - p.y;
+      var step = Math.min(Math.abs(diff), 0.85 * dt);
+      p.y += (diff > 0 ? step : -step);
     }
-    disc = null;
-    nextTurn();
+
+    clampPaddle(p);
+  }
+
+  function clampPaddle(p) {
+    var half = PADDLE_H / 2;
+    if (p.y < half + 18) p.y = half + 18;
+    if (p.y > H - half - 14) p.y = H - half - 14;
+  }
+
+  var aiTarget = H / 2;
+  var aiTimer = 0;
+
+  function aiMove(dt) {
+    var p = paddles[1];
+    aiTimer -= dt;
+    if (aiTimer <= 0) {
+      aiTimer = 260;
+      if (disc && disc.vx > 0) {
+        var t = (p.x - DISC_R - disc.x) / disc.vx;
+        var pred = disc.y + disc.vy * Math.max(t, 0);
+        var span = H - 2 * DISC_R;
+        pred = ((pred - DISC_R) % (2 * span) + 2 * span) % (2 * span);
+        if (pred > span) pred = 2 * span - pred;
+        aiTarget = pred + DISC_R + (Math.random() - 0.5) * 2 * AI_ERROR;
+      } else {
+        aiTarget = H / 2 + (Math.random() - 0.5) * 60;
+      }
+    }
+    var diff = aiTarget - p.y;
+    var step = Math.min(Math.abs(diff), AI_SPEED * dt);
+    p.y += diff > 0 ? step : -step;
+    clampPaddle(p);
+  }
+
+  function bounce(i) {
+    var p = paddles[i];
+    var rel = (disc.y - p.y) / (PADDLE_H / 2);
+    if (rel > 1) rel = 1;
+    if (rel < -1) rel = -1;
+
+    var speed = Math.min(Math.hypot(disc.vx, disc.vy) * 1.045, MAX_SPEED);
+    var vy = rel * 0.42;
+    if (Math.abs(vy) > speed * 0.86) vy = (vy > 0 ? 1 : -1) * speed * 0.86;
+    var vx = Math.sqrt(speed * speed - vy * vy) * (i === 0 ? 1 : -1);
+
+    disc.vx = vx;
+    disc.vy = vy;
+    sfxHit();
+  }
+
+  function stepDisc(dt) {
+    if (!disc) return;
+    var prevX = disc.x;
+    disc.x += disc.vx * dt;
+    disc.y += disc.vy * dt;
+    disc.spin += disc.vx * dt * 0.012;
+
+    trail.push({ x: disc.x, y: disc.y });
+    if (trail.length > 14) trail.shift();
+
+    // walls
+    if (disc.y - DISC_R < 12) { disc.y = 12 + DISC_R; disc.vy = Math.abs(disc.vy); sfxWall(); }
+    if (disc.y + DISC_R > H - 12) { disc.y = H - 12 - DISC_R; disc.vy = -Math.abs(disc.vy); sfxWall(); }
+
+    // paddles (swept along x so fast discs cannot tunnel through)
+    var p0 = paddles[0], p1 = paddles[1];
+    if (disc.vx < 0 && prevX - DISC_R >= p0.x + PADDLE_W / 2 && disc.x - DISC_R < p0.x + PADDLE_W / 2) {
+      if (Math.abs(disc.y - p0.y) < PADDLE_H / 2 + DISC_R) {
+        disc.x = p0.x + PADDLE_W / 2 + DISC_R;
+        bounce(0);
+      }
+    }
+    if (disc.vx > 0 && prevX + DISC_R <= p1.x - PADDLE_W / 2 && disc.x + DISC_R > p1.x - PADDLE_W / 2) {
+      if (Math.abs(disc.y - p1.y) < PADDLE_H / 2 + DISC_R) {
+        disc.x = p1.x - PADDLE_W / 2 - DISC_R;
+        bounce(1);
+      }
+    }
+
+    // out of bounds
+    if (disc.x < -50) pointTo(1);
+    else if (disc.x > W + 50) pointTo(0);
   }
 
   /* ---------- drawing ---------- */
@@ -313,330 +301,130 @@
     ctx.closePath();
   }
 
-  function drawHoop(now) {
-    var pulse = hoop.gold ? 1 + Math.sin(now / 180) * 0.05 : 1;
+  function drawCourt() {
     ctx.save();
-    ctx.translate(hoop.x, hoop.y);
-    ctx.rotate(-0.12 + Math.sin(now / 900) * 0.03);
-    ctx.scale(pulse, pulse);
+    ctx.lineCap = 'round';
 
-    if (hoop.gold) {
-      ctx.fillStyle = 'rgba(217,165,54,.10)';
-      ctx.beginPath();
-      ctx.ellipse(0, 0, hoop.r + 10, (hoop.r + 10) * 0.66, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
+    ctx.strokeStyle = 'rgba(28,26,22,.55)';
     ctx.lineWidth = 3;
-    ctx.strokeStyle = hoop.gold ? GOLD : INK;
     ctx.beginPath();
-    ctx.ellipse(0, 0, hoop.r, hoop.r * 0.62, 0, 0, Math.PI * 2);
+    ctx.moveTo(20, 10); ctx.lineTo(W - 20, 10);
+    ctx.moveTo(20, H - 10); ctx.lineTo(W - 20, H - 10);
+    ctx.stroke();
+
+    ctx.setLineDash([10, 12]);
+    ctx.strokeStyle = 'rgba(28,26,22,.30)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(W / 2, 26); ctx.lineTo(W / 2, H - 26);
     ctx.stroke();
     ctx.beginPath();
-    ctx.ellipse(2, 1, hoop.r * 0.94, hoop.r * 0.56, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([5, 6]);
-    ctx.lineWidth = 1.6;
-    ctx.strokeStyle = hoop.gold ? INK : RED;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, hoop.r * 0.72, hoop.r * 0.42, 0, 0, Math.PI * 2);
+    ctx.ellipse(W / 2, H / 2, 90, 90 * 0.62, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
-
-    if (hoop.gold) {
-      ctx.fillStyle = GOLD;
-      ctx.font = 'bold 12px Arial, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('×3', 0, -hoop.r * 0.62 - 12);
-    }
     ctx.restore();
   }
 
-  function drawDefender(now) {
+  function drawPaddle(i) {
+    var p = paddles[i];
+    var label = mode === 'solo' ? (i === 0 ? 'YOU / 你' : 'CPU / 电脑') : 'P' + (i + 1);
     ctx.save();
-    ctx.translate(blk.x, blk.y);
-    ctx.rotate(Math.sin(now / 700) * 0.05);
+    ctx.translate(p.x, p.y);
 
-    ctx.fillStyle = 'rgba(28,26,22,.07)';
-    ctx.fillRect(-10, -blk.halfH, 20, blk.halfH * 2);
+    ctx.fillStyle = 'rgba(28,26,22,.10)';
+    roundRect(-PADDLE_W / 2 + 4, -PADDLE_H / 2 + 5, PADDLE_W, PADDLE_H, 8);
+    ctx.fill();
 
     ctx.fillStyle = CREAM;
     ctx.strokeStyle = INK;
     ctx.lineWidth = 2.5;
-    roundRect(-10, -blk.halfH, 20, blk.halfH * 2, 7);
+    roundRect(-PADDLE_W / 2, -PADDLE_H / 2, PADDLE_W, PADDLE_H, 8);
     ctx.fill();
     ctx.stroke();
 
     ctx.setLineDash([5, 5]);
-    ctx.strokeStyle = RED;
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = p.tint;
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.moveTo(0, -blk.halfH + 9);
-    ctx.lineTo(0, blk.halfH - 9);
+    ctx.moveTo(0, -PADDLE_H / 2 + 10);
+    ctx.lineTo(0, PADDLE_H / 2 - 10);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    ctx.save();
-    ctx.rotate(-Math.PI / 2);
-    ctx.fillStyle = MUTED;
-    ctx.font = 'bold 9px Arial, sans-serif';
+    ctx.fillStyle = p.tint;
+    ctx.font = 'bold 11px Arial, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('DEFENDER', 0, 3.4);
-    ctx.restore();
-
+    ctx.fillText(label, 0, PADDLE_H / 2 + 24);
     ctx.restore();
   }
 
-  function drawDiscAt(x, y, angle, radius, ring) {
+  function drawDisc() {
+    for (var i = 0; i < trail.length; i++) {
+      var tp = trail[i];
+      ctx.save();
+      ctx.globalAlpha = (i / trail.length) * 0.28;
+      ctx.fillStyle = INK;
+      ctx.beginPath();
+      ctx.arc(tp.x, tp.y, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    if (!disc) return;
+
     ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(angle);
+    ctx.translate(disc.x, disc.y);
+    ctx.rotate(disc.spin);
     ctx.fillStyle = CREAM;
     ctx.strokeStyle = INK;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.ellipse(0, 0, radius, radius * 0.72, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, DISC_R, DISC_R * 0.7, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     ctx.setLineDash([4, 5]);
     ctx.lineWidth = 1.4;
-    ctx.strokeStyle = ring || RED;
+    ctx.strokeStyle = RED;
     ctx.beginPath();
-    ctx.ellipse(0, 0, radius * 0.6, radius * 0.4, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, DISC_R * 0.6, DISC_R * 0.4, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
 
-  function drawThrower() {
-    var p = throwerPos();
-    var tint = accent();
-    var label = mode === 'duo' ? 'P' + (turn + 1) + ' / 玩家 ' + (turn + 1) : 'YOU / 你';
-
+  function drawHud(now) {
     ctx.save();
-    ctx.setLineDash([6, 7]);
-    ctx.strokeStyle = 'rgba(28,26,22,.30)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(p.x + 26, p.y - 18);
-    ctx.quadraticCurveTo(p.x + 90, p.y - 90, p.x + 150, p.y - 120);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    ctx.fillStyle = 'rgba(28,26,22,.10)';
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 30, 42, 8, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    drawDiscAt(p.x, p.y, -0.18, 26, tint);
-
-    ctx.fillStyle = mode === 'duo' ? tint : MUTED;
-    ctx.font = 'bold 11px Arial, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(label, p.x, p.y + 52);
-    ctx.restore();
-  }
-
-  function drawCharge(now) {
-    if (!charging) return;
-    var p = Math.min((now - charging.t0) / CHARGE_MS, 1);
-    var from = throwerPos();
-    var to = { x: charging.x, y: charging.y };
-    var lift = 70 + p * 200;
-
-    ctx.save();
-    ctx.setLineDash([5, 7]);
-    ctx.strokeStyle = 'rgba(28,26,22,.32)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(from.x, from.y);
-    ctx.quadraticCurveTo((from.x + to.x) / 2, (from.y + to.y) / 2 - lift, to.x, to.y);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    ctx.strokeStyle = p >= 0.999 ? RED : accent();
-    ctx.lineWidth = 3.4;
-    ctx.beginPath();
-    ctx.arc(charging.x, charging.y, 30, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p);
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(28,26,22,.45)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(charging.x - 38, charging.y);
-    ctx.lineTo(charging.x - 12, charging.y);
-    ctx.moveTo(charging.x + 12, charging.y);
-    ctx.lineTo(charging.x + 38, charging.y);
-    ctx.moveTo(charging.x, charging.y - 38);
-    ctx.lineTo(charging.x, charging.y - 12);
-    ctx.moveTo(charging.x, charging.y + 12);
-    ctx.lineTo(charging.x, charging.y + 38);
-    ctx.stroke();
-
-    ctx.fillStyle = p >= 0.999 ? RED : MUTED;
-    ctx.font = 'bold 10px Arial, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(p >= 0.999 ? 'MAX ARC / 最高' : 'POWER ' + Math.round(p * 100) + '%', charging.x, charging.y + 52);
-    ctx.restore();
-  }
-
-  function drawWind() {
-    if (!windOn) return;
-    var cx = W / 2, cy = 40;
-    var s = wind >= 0 ? 1 : -1;
-    var len = 30 + Math.abs(wind) * 46;
-
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.fillStyle = MUTED;
-    ctx.font = 'bold 10px Arial, sans-serif';
-    ctx.fillText('WIND / 风', cx, cy - 22);
-
-    ctx.strokeStyle = Math.abs(wind) > 0.68 ? RED : INK;
-    ctx.lineWidth = 2.6;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(cx - s * len / 2, cy);
-    ctx.lineTo(cx + s * len / 2, cy);
-    ctx.moveTo(cx + s * len / 2, cy);
-    ctx.lineTo(cx + s * (len / 2 - 10), cy - 7);
-    ctx.moveTo(cx + s * len / 2, cy);
-    ctx.lineTo(cx + s * (len / 2 - 10), cy + 7);
-    ctx.stroke();
-
-    ctx.fillStyle = MUTED;
-    ctx.font = 'bold 10px Arial, sans-serif';
-    ctx.fillText(Math.round(Math.abs(wind) * 10) + ' / 10', cx, cy + 22);
-    ctx.restore();
-  }
-
-  function drawScoreBlock(p, x, right, active) {
-    ctx.save();
-    ctx.textAlign = right ? 'right' : 'left';
-    ctx.globalAlpha = active ? 1 : 0.3;
-    ctx.fillStyle = right ? BLUE : INK;
-    ctx.font = 'bold 40px Georgia, serif';
-    ctx.fillText(String(p.score), x, 58);
-
-    var w = ctx.measureText(String(p.score)).width;
-    if (p.mult > 1) {
-      ctx.fillStyle = RED;
-      ctx.font = 'bold 15px Arial, sans-serif';
-      ctx.fillText('×' + p.mult, right ? x - w - 8 : x + w + 8, 54);
-    }
-
-    ctx.font = 'bold 11px Arial, sans-serif';
-    ctx.fillStyle = MUTED;
-    ctx.fillText(right ? 'P2 · PLAYER TWO' : 'P1 · PLAYER ONE', x, 80);
-
-    if (active) {
-      ctx.fillStyle = right ? BLUE : RED;
-      ctx.fillText(right ? 'TO THROW / 该你投' : 'TO THROW / 该你投', x, 100);
-    }
-    ctx.restore();
-  }
-
-  function drawHudSolo(now) {
-    var p = pl[0];
-    ctx.save();
-    ctx.fillStyle = INK;
-    ctx.font = 'bold 40px Georgia, serif';
     ctx.textAlign = 'left';
-    ctx.fillText(String(p.score), 34, 58);
-
-    var w0 = ctx.measureText(String(p.score)).width;
-    if (p.mult > 1) {
-      ctx.fillStyle = RED;
-      ctx.font = 'bold 16px Arial, sans-serif';
-      ctx.fillText('×' + p.mult, 34 + w0 + 10, 54);
-    }
-
+    ctx.fillStyle = RED;
+    ctx.font = 'bold 46px Georgia, serif';
+    ctx.fillText(String(score[0]), 46, 66);
     ctx.font = 'bold 11px Arial, sans-serif';
     ctx.fillStyle = MUTED;
-    ctx.fillText('SCORE / 得分', 36, 78);
-    ctx.fillText('BEST / 最佳 ' + best + '  ·  HITS ' + p.hits + ' / ' + p.misses, 36, 100);
+    ctx.fillText(mode === 'solo' ? 'YOU / 你' : 'P1 · W / S', 48, 88);
 
     ctx.textAlign = 'right';
-    ctx.fillStyle = INK;
-    ctx.font = 'bold 40px Georgia, serif';
-    ctx.fillText((timeLeft / 1000).toFixed(1), W - 34, 58);
+    ctx.fillStyle = BLUE;
+    ctx.font = 'bold 46px Georgia, serif';
+    ctx.fillText(String(score[1]), W - 46, 66);
     ctx.font = 'bold 11px Arial, sans-serif';
     ctx.fillStyle = MUTED;
-    ctx.fillText('SECONDS / 剩余', W - 34, 78);
+    ctx.fillText(mode === 'solo' ? 'CPU / 电脑' : 'P2 · ↑ / ↓', W - 48, 88);
 
-    var barW = W - 68;
-    var ratio = Math.max(timeLeft / ROUND_MS, 0);
-    ctx.fillStyle = 'rgba(28,26,22,.10)';
-    ctx.fillRect(34, 110, barW, 4);
-    ctx.fillStyle = ratio < 0.25 ? RED : GREEN;
-    ctx.fillRect(34, 110, barW * ratio, 4);
-    ctx.restore();
-  }
-
-  function drawHudDuo() {
-    drawScoreBlock(pl[0], 34, false, turn === 0);
-    drawScoreBlock(pl[1], W - 34, true, turn === 1);
-
-    ctx.save();
     ctx.textAlign = 'center';
     ctx.fillStyle = MUTED;
     ctx.font = 'bold 11px Arial, sans-serif';
-    ctx.fillText('ROUND ' + Math.min(round, ROUNDS) + ' / ' + ROUNDS, W / 2, 108);
+    ctx.fillText('FIRST TO 7 / 先得 7 分', W / 2, 66);
 
-    var barW = W - 68;
-    var ratio = Math.min(thrown / (ROUNDS * 2), 1);
-    ctx.fillStyle = 'rgba(28,26,22,.08)';
-    ctx.fillRect(34, 116, barW, 3);
-    ctx.fillStyle = turn === 0 ? RED : BLUE;
-    ctx.fillRect(34, 116, barW * ratio, 3);
-    ctx.restore();
-  }
-
-  function drawHint(now) {
-    if (state !== 'playing' || thrown > 1) return;
-    ctx.save();
-    ctx.globalAlpha = Math.max(0.12, 0.35 + Math.sin(now / 420) * 0.25);
-    ctx.textAlign = 'center';
-    ctx.fillStyle = INK;
-    ctx.font = 'bold 12px Arial, sans-serif';
-    ctx.fillText('PRESS & HOLD TO CHARGE, RELEASE TO THROW · 按住蓄力，松手投出', W / 2, H - 34);
-    ctx.restore();
-  }
-
-  function drawEffects(now) {
-    for (var i = effects.length - 1; i >= 0; i--) {
-      var e = effects[i];
-      var p = (now - e.t0) / (e.big ? 1100 : 700);
-      if (p >= 1) { effects.splice(i, 1); continue; }
-      ctx.save();
-      ctx.globalAlpha = 1 - p;
-      if (e.type === 'ring') {
-        ctx.strokeStyle = e.color;
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.ellipse(e.x, e.y, e.r + p * 70, (e.r + p * 70) * 0.62, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      } else if (e.type === 'cross') {
-        ctx.strokeStyle = RED;
-        ctx.lineWidth = 2.5;
-        var s = 9;
-        ctx.beginPath();
-        ctx.moveTo(e.x - s, e.y - s); ctx.lineTo(e.x + s, e.y + s);
-        ctx.moveTo(e.x + s, e.y - s); ctx.lineTo(e.x - s, e.y + s);
-        ctx.stroke();
-      } else if (e.big) {
-        ctx.fillStyle = e.color;
-        ctx.font = 'bold 26px Georgia, serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(e.text, e.x, e.y - 40 - p * 26);
-      } else {
-        ctx.fillStyle = e.color || INK;
-        ctx.font = 'bold 15px Arial, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(e.text, e.x, e.y - p * 36);
-      }
-      ctx.restore();
+    if (banner && (now - banner.t0) < 1100) {
+      var bp = (now - banner.t0) / 1100;
+      ctx.globalAlpha = 1 - bp;
+      ctx.fillStyle = banner.tint;
+      ctx.font = 'bold 26px Georgia, serif';
+      ctx.fillText(banner.text, W / 2, H / 2 - 110);
+      ctx.globalAlpha = 1;
     }
+    ctx.restore();
+  }
 
+  function drawParticles(now) {
     for (var j = particles.length - 1; j >= 0; j--) {
       var q = particles[j];
       var k = (now - q.t0) / q.life;
@@ -644,7 +432,6 @@
       q.x += q.vx;
       q.y += q.vy;
       q.vy += 0.14;
-      q.vx *= 0.985;
       ctx.save();
       ctx.globalAlpha = 1 - k;
       ctx.fillStyle = q.c;
@@ -655,12 +442,34 @@
     }
   }
 
+  function drawCountdown() {
+    if (state !== 'countdown') return;
+    var n = Math.ceil(countdown / 1000);
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = INK;
+    if (n > 0) {
+      var frac = (countdown % 1000) / 1000;
+      ctx.globalAlpha = 0.35 + frac * 0.65;
+      ctx.font = 'bold 110px Georgia, serif';
+      ctx.fillText(String(n), W / 2, H / 2 + 38);
+    } else {
+      ctx.font = 'bold 64px Georgia, serif';
+      ctx.fillText('GO!', W / 2, H / 2 + 22);
+    }
+    ctx.globalAlpha = 1;
+    ctx.font = 'bold 12px Arial, sans-serif';
+    ctx.fillStyle = MUTED;
+    ctx.fillText(mode === 'solo' ? 'YOU: W / S OR MOUSE · CPU ON THE RIGHT / 电脑在右侧' : 'P1: W / S · P2: ↑ / ↓', W / 2, H - 44);
+    ctx.restore();
+  }
+
   function coverButtons() {
-    var w1 = 200, w2 = 280, h = 48, gap = 22, y = 296;
+    var w1 = 210, w2 = 300, h = 48, gap = 22, y = 296;
     var x0 = (W - (w1 + gap + w2)) / 2;
     return [
-      { x: x0, y: y, w: w1, h: h, mode: 'solo', label: 'SOLO · 30s' },
-      { x: x0 + w1 + gap, y: y, w: w2, h: h, mode: 'duo', label: '2 PLAYERS · 6 ROUNDS' }
+      { x: x0, y: y, w: w1, h: h, mode: 'solo', label: 'SOLO · VS CPU' },
+      { x: x0 + w1 + gap, y: y, w: w2, h: h, mode: 'duo', label: '2 PLAYERS · ONE KEYBOARD' }
     ];
   }
 
@@ -692,75 +501,55 @@
     ctx.textAlign = 'center';
 
     if (state === 'over') {
-      if (mode === 'duo') {
-        ctx.fillStyle = INK;
-        ctx.font = 'bold 36px Georgia, serif';
-        ctx.fillText('Full time.', W / 2, 104);
+      var p1Wins = score[0] > score[1];
+      ctx.fillStyle = INK;
+      ctx.font = 'bold 36px Georgia, serif';
+      ctx.fillText('Match over.', W / 2, 104);
 
-        ctx.font = 'bold 64px Georgia, serif';
-        ctx.fillStyle = INK;
-        ctx.fillText(String(pl[0].score), W / 2 - 96, 184);
-        ctx.font = 'bold 34px Georgia, serif';
+      ctx.font = 'bold 64px Georgia, serif';
+      ctx.fillStyle = RED;
+      ctx.fillText(String(score[0]), W / 2 - 96, 186);
+      ctx.font = 'bold 34px Georgia, serif';
+      ctx.fillStyle = MUTED;
+      ctx.fillText('—', W / 2, 180);
+      ctx.font = 'bold 64px Georgia, serif';
+      ctx.fillStyle = BLUE;
+      ctx.fillText(String(score[1]), W / 2 + 96, 186);
+
+      ctx.font = 'bold 11px Arial, sans-serif';
+      ctx.fillStyle = MUTED;
+      ctx.fillText(mode === 'solo' ? 'YOU / 你' : 'PLAYER 1', W / 2 - 96, 208);
+      ctx.fillText(mode === 'solo' ? 'CPU / 电脑' : 'PLAYER 2', W / 2 + 96, 208);
+
+      ctx.font = 'bold 17px Arial, sans-serif';
+      if (score[0] === score[1]) {
         ctx.fillStyle = MUTED;
-        ctx.fillText('—', W / 2, 178);
-        ctx.font = 'bold 64px Georgia, serif';
-        ctx.fillStyle = BLUE;
-        ctx.fillText(String(pl[1].score), W / 2 + 96, 184);
-
-        ctx.font = 'bold 11px Arial, sans-serif';
-        ctx.fillStyle = MUTED;
-        ctx.fillText('PLAYER 1', W / 2 - 96, 204);
-        ctx.fillText('PLAYER 2', W / 2 + 96, 204);
-
-        ctx.font = 'bold 16px Arial, sans-serif';
-        var draw = pl[0].score === pl[1].score;
-        ctx.fillStyle = draw ? MUTED : (pl[0].score > pl[1].score ? INK : BLUE);
-        ctx.fillText(
-          draw ? 'DRAW / 平局' :
-            (pl[0].score > pl[1].score ? 'PLAYER 1 WINS / 玩家 1 获胜' : 'PLAYER 2 WINS / 玩家 2 获胜'),
-          W / 2, 244);
-
-        ctx.font = '12px Georgia, serif';
-        ctx.fillStyle = MUTED;
-        ctx.fillText(
-          'HITS ' + pl[0].hits + ' vs ' + pl[1].hits + '  ·  BEST STREAK ' + pl[0].best + ' vs ' + pl[1].best,
-          W / 2, 268);
+        ctx.fillText('DRAW / 平局', W / 2, 246);
       } else {
-        var p0 = pl[0];
-        ctx.fillStyle = INK;
-        ctx.font = 'bold 36px Georgia, serif';
-        ctx.fillText('Round over.', W / 2, 104);
-
-        ctx.font = 'bold 64px Georgia, serif';
-        ctx.fillText(String(p0.score), W / 2, 182);
-
-        var acc = p0.hits + p0.misses > 0 ? Math.round((p0.hits / (p0.hits + p0.misses)) * 100) : 0;
-        ctx.font = 'bold 12px Arial, sans-serif';
-        ctx.fillStyle = MUTED;
-        ctx.fillText('HITS ' + p0.hits + ' · MISSES ' + p0.misses + ' · ACCURACY ' + acc + '% · BEST STREAK ' + p0.best, W / 2, 210);
-
-        ctx.font = '16px Georgia, serif';
-        ctx.fillStyle = INK;
-        ctx.fillText(p0.score >= best && p0.score > 0 ? 'NEW BEST / 新纪录 ' + best : 'BEST / 最佳 ' + best, W / 2, 244);
+        ctx.fillStyle = p1Wins ? INK : BLUE;
+        var winner = mode === 'solo'
+          ? (p1Wins ? 'YOU WIN / 你赢了' : 'CPU WINS / 电脑获胜')
+          : (p1Wins ? 'PLAYER 1 WINS / 玩家 1 获胜' : 'PLAYER 2 WINS / 玩家 2 获胜');
+        ctx.fillText(winner, W / 2, 246);
       }
     } else {
       ctx.fillStyle = INK;
       ctx.font = 'bold 46px Georgia, serif';
-      ctx.fillText('Ready to throw?', W / 2, 128);
+      ctx.fillText('Keep it flying.', W / 2, 128);
 
       ctx.font = '17px Georgia, serif';
       ctx.fillStyle = MUTED;
-      ctx.fillText('Press and hold to charge, release to throw. 按住蓄力，松手投出。', W / 2, 174);
-      ctx.fillText('High arc clears the defender — the wind pushes your disc. 高弧线越过防守，注意风向。', W / 2, 200);
-      ctx.fillText('SOLO: 30 seconds, score as much as you can. 单人：30 秒冲刺，尽量多得分。', W / 2, 232);
-      ctx.fillText('2P: same hoop, same wind, take turns. 双人：轮流投同一目标，风向与防守完全相同。', W / 2, 258);
+      ctx.fillText('W / S on the left, ↑ / ↓ on the right — one keyboard, both at once.', W / 2, 176);
+      ctx.fillText('The disc speeds up with every hit. First to 7 wins. 左边 W/S，右边 ↑ / ↓，', W / 2, 202);
+      ctx.fillText('同一键盘两人同时玩；每次击打飞盘都会加速，先得 7 分获胜。', W / 2, 228);
+      ctx.fillText('SOLO: you against the CPU, mouse or W / S. 单人：对战电脑，鼠标或 W/S。', W / 2, 258);
     }
 
     drawButtons();
 
     ctx.font = 'bold 10px Arial, sans-serif';
     ctx.fillStyle = 'rgba(90,86,76,.7)';
-    ctx.fillText('PRESS M FOR SOUND · M 键静音', W / 2, 388);
+    ctx.fillText('PRESS M FOR SOUND · M 键静音 · TOUCH: DRAG YOUR HALF / 触屏拖动半场', W / 2, 388);
     ctx.restore();
   }
 
@@ -792,86 +581,55 @@
     }
     ctx.restore();
 
+    if (state === 'countdown') {
+      var before = Math.ceil(countdown / 1000);
+      countdown -= dt;
+      var after = Math.ceil(countdown / 1000);
+      if (after !== before && after > 0) sfxTick();
+      if (countdown <= 0 && before === 1) sfxGo();
+      if (countdown <= -450) {
+        state = 'playing';
+        serve();
+      }
+      paddleMove(0, dt);
+      paddleMove(1, dt);
+    }
+
     if (state === 'playing') {
-      if (mode === 'solo') {
-        timeLeft -= dt;
-        if (timeLeft < 3000 && timeLeft > 0 && !ticked) { ticked = true; sfxTick(); }
-        if (timeLeft <= 0) {
-          timeLeft = 0;
-          endRound();
-        }
-      }
-
-      hoop.x += hoop.dir * hoop.speed * dt;
-      if (hoop.x > 1150) { hoop.x = 1150; hoop.dir = -1; }
-      if (hoop.x < 780) { hoop.x = 780; hoop.dir = 1; }
-
-      blk.y += blk.dir * blk.speed * dt;
-      if (blk.y > 395) { blk.y = 395; blk.dir = -1; }
-      if (blk.y < 300) { blk.y = 300; blk.dir = 1; }
-    }
-
-    drawWind();
-
-    if (state !== 'idle') drawEffects(now);
-
-    drawDefender(now);
-    drawHoop(now);
-    drawThrower();
-
-    if (disc) {
-      var t = Math.min((now - disc.t0) / disc.flight, 1);
-      var eased = 1 - Math.pow(1 - t, 2.2);
-      var pos = bezier(disc.from, disc.ctrl, disc.to, eased);
-
-      disc.trail.push({ x: pos.x, y: pos.y });
-      if (disc.trail.length > 11) disc.trail.shift();
-
-      for (var k = 0; k < disc.trail.length; k++) {
-        var tp = disc.trail[k];
-        ctx.save();
-        ctx.globalAlpha = (k / disc.trail.length) * 0.3;
-        ctx.fillStyle = INK;
-        ctx.beginPath();
-        ctx.arc(tp.x, tp.y, 2.4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-
-      if (!disc.blocked && disc.prev.x < blk.x && pos.x >= blk.x) {
-        if (Math.abs(pos.y - blk.y) < blk.halfH + 8) {
-          disc.blocked = true;
-          onMiss(blk.x, pos.y, true);
-        }
-      }
-
+      paddleMove(0, dt);
+      paddleMove(1, dt);
       if (disc) {
-        drawDiscAt(pos.x, pos.y, t * 14, 24 - t * 6, accent());
-        disc.prev = pos;
-        if (t >= 1) {
-          var d = Math.hypot(disc.to.x - hoop.x, disc.to.y - hoop.y);
-          if (d <= hoop.r) onHit();
-          else onMiss(disc.to.x, disc.to.y, false);
-        }
+        stepDisc(dt);
+      } else if (serveTimer > 0) {
+        serveTimer -= dt;
+        if (serveTimer <= 0) serve();
+      } else {
+        serve();
       }
     }
 
-    drawCharge(now);
-    if (mode === 'duo') drawHudDuo(); else drawHudSolo(now);
-    drawHint(now);
+    if (flash > 0) {
+      ctx.save();
+      ctx.globalAlpha = flash * 0.10;
+      ctx.fillStyle = flashTint;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+      flash -= dt / 260;
+      if (flash < 0) flash = 0;
+    }
+
+    drawCourt();
+    drawParticles(now);
+    drawPaddle(0);
+    drawPaddle(1);
+    drawDisc();
+    drawHud(now);
+    drawCountdown();
 
     if (state === 'idle' || state === 'over') drawCover();
 
     ctx.restore();
     requestAnimationFrame(frame);
-  }
-
-  function bezier(p0, p1, p2, t) {
-    var u = 1 - t;
-    return {
-      x: u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x,
-      y: u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y
-    };
   }
 
   /* ---------- input ---------- */
@@ -892,26 +650,41 @@
     return null;
   }
 
-  canvas.addEventListener('pointerdown', function (e) {
-    ensureAudio();
-    var p = pos(e);
+  function startMode(m) {
+    keys = {};
+    startMatch(m);
+  }
 
-    if (state === 'idle' || state === 'over') {
-      var b = hitButton(p);
-      startMode(b ? b.mode : (state === 'over' ? mode : 'solo'));
+  window.addEventListener('keydown', function (e) {
+    var k = (e.key || '').toLowerCase();
+    if (k === 'm') {
+      muted = !muted;
+      if (!muted) { ensureAudio(); tone(660, 0.08, 'sine', 0.04, 880); }
       return;
     }
-
-    if (disc || charging) return;
-    if (p.y < 125) return;
-    charging = { x: p.x, y: p.y, t0: performance.now() };
-    if (canvas.setPointerCapture) {
-      try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    if (state === 'playing' || state === 'countdown') {
+      if (k === 'w' || k === 's' || k === 'arrowup' || k === 'arrowdown') {
+        e.preventDefault();
+        if (k === 'w') keys.w = true;
+        if (k === 's') keys.s = true;
+        if (k === 'arrowup') keys.up = true;
+        if (k === 'arrowdown') keys.down = true;
+        ensureAudio();
+      }
     }
+  });
+
+  window.addEventListener('keyup', function (e) {
+    var k = (e.key || '').toLowerCase();
+    if (k === 'w') keys.w = false;
+    if (k === 's') keys.s = false;
+    if (k === 'arrowup') keys.up = false;
+    if (k === 'arrowdown') keys.down = false;
   });
 
   canvas.addEventListener('pointermove', function (e) {
     var p = pos(e);
+
     if (state === 'idle' || state === 'over') {
       var b = hitButton(p);
       hoverBtn = b ? (b.mode === 'solo' ? 0 : 1) : -1;
@@ -919,32 +692,32 @@
       return;
     }
     hoverBtn = -1;
-    if (charging) {
-      charging.x = Math.max(40, Math.min(W - 40, p.x));
-      charging.y = Math.max(125, Math.min(H - 40, p.y));
+
+    if (e.pointerType === 'touch') {
+      var side = p.x < W / 2 ? 0 : 1;
+      if (mode === 'solo' && side === 1) return;
+      paddles[side].y = Math.max(PADDLE_H / 2 + 18, Math.min(H - PADDLE_H / 2 - 14, p.y));
       return;
     }
-    canvas.style.cursor = state === 'playing' && !disc ? 'crosshair' : 'default';
+
+    if (mode === 'solo') mouseY = p.y;
+    canvas.style.cursor = 'default';
   });
 
-  function release() {
-    if (!charging) return;
-    var now = performance.now();
-    var power = Math.min(1, Math.max(0.08, (now - charging.t0) / CHARGE_MS));
-    var c = charging;
-    charging = null;
-    if (state === 'playing' && !disc) launch(c.x, c.y, power);
-  }
+  canvas.addEventListener('pointerdown', function (e) {
+    ensureAudio();
+    var p = pos(e);
 
-  canvas.addEventListener('pointerup', release);
-  canvas.addEventListener('pointercancel', function () { charging = null; });
-  window.addEventListener('pointerup', release);
+    if (state === 'idle' || state === 'over') {
+      var b = hitButton(p);
+      startMode(b ? b.mode : (state === 'over' ? mode : 'duo'));
+      return;
+    }
 
-  window.addEventListener('keydown', function (e) {
-    var k = (e.key || '').toLowerCase();
-    if (k === 'm') {
-      muted = !muted;
-      if (!muted) { ensureAudio(); tone(660, 0.08, 'sine', 0.04, 880); }
+    if (e.pointerType === 'touch') {
+      var side = p.x < W / 2 ? 0 : 1;
+      if (mode === 'solo' && side === 1) return;
+      paddles[side].y = Math.max(PADDLE_H / 2 + 18, Math.min(H - PADDLE_H / 2 - 14, p.y));
     }
   });
 
