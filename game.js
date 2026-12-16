@@ -7,6 +7,9 @@
   var canvas = document.getElementById('frisbee-game');
   if (!canvas) return;
 
+  var GAMES = window.FrisbeeGames;              // shared game switcher
+  var active = GAMES ? GAMES.isActive('rally') : true;
+
   var W = 1300;
   var H = 520;
   var ctx = canvas.getContext('2d');
@@ -555,6 +558,7 @@
 
   /* ---------- loop ---------- */
   function frame(now) {
+    if (!active) { last = 0; requestAnimationFrame(frame); return; }
     var dt = last ? Math.max(0, Math.min(now - last, 50)) : 16;
     last = now;
 
@@ -658,11 +662,12 @@
   window.addEventListener('keydown', function (e) {
     var k = (e.key || '').toLowerCase();
     if (k === 'm') {
+      if (!active) return;
       muted = !muted;
       if (!muted) { ensureAudio(); tone(660, 0.08, 'sine', 0.04, 880); }
       return;
     }
-    if (state === 'playing' || state === 'countdown') {
+    if ((state === 'playing' || state === 'countdown') && active) {
       if (k === 'w' || k === 's' || k === 'arrowup' || k === 'arrowdown') {
         e.preventDefault();
         if (k === 'w') keys.w = true;
@@ -720,6 +725,17 @@
       paddles[side].y = Math.max(PADDLE_H / 2 + 18, Math.min(H - PADDLE_H / 2 - 14, p.y));
     }
   });
+
+  if (GAMES) {
+    GAMES.register('rally', function (on) {
+      active = on;
+      keys = {};            // forget held keys, otherwise a paddle keeps sliding after the switch
+      mouseY = null;
+      hoverBtn = -1;
+      canvas.style.cursor = 'default';
+      last = 0;
+    });
+  }
 
   requestAnimationFrame(frame);
 })();

@@ -319,18 +319,64 @@ h1 {
 /* ---------- Mini game ---------- */
 .game .section-body { padding-top: 30px; }
 
+/* switch between the two games; only the chosen canvas is shown */
+.game-tabs {
+  display: flex;
+  gap: 10px;
+  margin-top: 26px;
+}
+
+.game-tab {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 10px 20px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  background: #fffdf6;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-weight: bold;
+  font-size: 13px;
+  letter-spacing: 0.5px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.game-tab .tab-cn {
+  font-size: 12px;
+  font-weight: normal;
+  letter-spacing: 0;
+}
+
+.game-tab:hover { background: var(--highlight-yellow); }
+
+.game-tab.active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--cream);
+}
+
+.game-tab:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 3px;
+}
+
 .game-wrap {
-  margin-top: 40px;
+  margin-top: 14px;
   border: 1px solid var(--line);
   background: #fdfaf1;
   line-height: 0;
 }
 
-#frisbee-game {
+#frisbee-game,
+#throw-game {
   display: block;
   width: 1300px;
   height: 520px;
 }
+
+.game-wrap canvas.game-off { display: none !important; }
 
 .game-hint {
   margin-top: 14px;

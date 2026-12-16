@@ -282,19 +282,79 @@
     <div class="section-body">
       <span class="tag highlight-yellow">MINI GAME</span>
       <div class="headline-wrap">
-        <h1>Keep it flying.</h1>
-        <p class="subtitle">W / S on the left, ↑ / ↓ on the right — keep the disc off your side. First to 7 wins; solo, play the CPU. 左边 W/S、右边 ↑/↓，别让飞盘飞出你那侧，先得 7 分获胜；单人可对战电脑。</p>
+        <h1 id="game-title">Keep it flying.</h1>
+        <p class="subtitle" id="game-sub">W / S on the left, ↑ / ↓ on the right — keep the disc off your side. First to 7 wins; solo, play the CPU. 左边 W/S、右边 ↑/↓，别让飞盘飞出你那侧，先得 7 分获胜；单人可对战电脑。</p>
+      </div>
+
+      <div class="game-tabs">
+        <button type="button" class="game-tab active" data-game="rally" aria-pressed="true">
+          <span class="tab-en">FRISBEE RALLY</span><span class="tab-cn">双人弹拍 · 同时玩</span>
+        </button>
+        <button type="button" class="game-tab" data-game="throw" aria-pressed="false">
+          <span class="tab-en">DISC THROW</span><span class="tab-cn">飞盘投掷 · 原版</span>
+        </button>
       </div>
 
       <div class="game-wrap">
         <canvas id="frisbee-game" width="1300" height="520"></canvas>
+        <canvas id="throw-game" class="game-off" width="1300" height="520"></canvas>
       </div>
-      <p class="game-hint">P1: W / S · P2: ↑ / ↓ · SOLO: MOUSE OR W / S · FIRST TO 7 · M 静音</p>
+      <p class="game-hint" id="game-hint">P1: W / S · P2: ↑ / ↓ · SOLO: MOUSE OR W / S · FIRST TO 7 · M 静音</p>
     </div>
   </section>
 
   <script src="interaction.js"></script>
+  <script>
+    // Game switcher. Both games stay on the page; only the chosen one updates
+    // and draws. A match in progress is paused when you switch away.
+    (function () {
+      var current = 'rally';
+      var registry = {};
+      window.FrisbeeGames = {
+        isActive: function (name) { return name === current; },
+        register: function (name, onToggle) { registry[name] = onToggle; }
+      };
+
+      var TEXT = {
+        rally: {
+          title: 'Keep it flying.',
+          sub: 'W / S on the left, ↑ / ↓ on the right — keep the disc off your side. First to 7 wins; solo, play the CPU. 左边 W/S、右边 ↑/↓，别让飞盘飞出你那侧，先得 7 分获胜；单人可对战电脑。',
+          hint: 'P1: W / S · P2: ↑ / ↓ · SOLO: MOUSE OR W / S · FIRST TO 7 · M 静音'
+        },
+        throw: {
+          title: 'Throw one in.',
+          sub: 'Hold to charge, release to throw. Play solo for 30 seconds, or pass the mouse and duel a friend over 6 rounds. 按住蓄力、松手投出；单人 30 秒冲刺，或两人传递鼠标，6 回合对决。',
+          hint: 'SOLO · 30s ｜ 2 PLAYERS · 6 ROUNDS · 按住蓄力、松手投出 · M 静音'
+        }
+      };
+
+      var tabs = document.querySelectorAll('.game-tab');
+      var canvases = { rally: document.getElementById('frisbee-game'), throw: document.getElementById('throw-game') };
+
+      function show(name) {
+        current = name;
+        document.getElementById('game-title').textContent = TEXT[name].title;
+        document.getElementById('game-sub').textContent = TEXT[name].sub;
+        document.getElementById('game-hint').textContent = TEXT[name].hint;
+
+        tabs.forEach(function (t) {
+          var on = t.getAttribute('data-game') === name;
+          t.classList.toggle('active', on);
+          t.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        for (var key in canvases) {
+          canvases[key].classList.toggle('game-off', key !== name);
+        }
+        for (var id in registry) registry[id](id === name);
+      }
+
+      tabs.forEach(function (t) {
+        t.addEventListener('click', function () { show(t.getAttribute('data-game')); });
+      });
+    })();
+  </script>
   <script src="game.js"></script>
+  <script src="game-throw.js"></script>
   <script>
     // Keep the original Figma proportions (1440px design width) at any
     // window size by zooming every page by window.innerWidth / 1440.
